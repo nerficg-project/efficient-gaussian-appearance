@@ -3,6 +3,7 @@ import shutil
 from glob import glob
 from pathlib import Path
 
+import torch
 from setuptools import setup
 from torch.utils.cpp_extension import CUDAExtension, BuildExtension
 
@@ -111,11 +112,9 @@ else:
 
 # set up compiler flags
 cxx_flags = [
-    '/std:c++17' if os.name == 'nt' else '-std=c++17',
     '-DTCNN_HALF_PRECISION=1',
 ]
 nvcc_flags = [
-    '-std=c++17',
     '--extended-lambda',
     '--expt-relaxed-constexpr',
     '-U__CUDA_NO_HALF_OPERATORS__',
@@ -127,6 +126,9 @@ nvcc_flags = [
     '-DTCNN_RTC',
     '-DTCNN_HALF_PRECISION=1',
 ]
+if int(torch.__version__.split('.')[0]) < 2:  # torch 1.x defaults to C++14
+    cxx_flags.append('/std:c++17' if os.name == 'nt' else '-std=c++17')
+    nvcc_flags.append('-std=c++17')
 if ENABLE_FASTMATH:
     cxx_flags.append('-O3')
     nvcc_flags.append('-O3')
