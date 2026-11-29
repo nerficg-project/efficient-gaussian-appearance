@@ -28,7 +28,7 @@ class NASG(AppearanceModel):
     def auto_scale_learning_rates(self, optimizer_config: Framework.ConfigParameterList, camera_centers: torch.Tensor) -> None:
         """Scales the lobe parameter learning rate by the training view spacing (part of the reference recipe, always active)."""
         n_neighbors = max(1, min(3, camera_centers.shape[0] - 1))
-        mean_knn_distance = compute_knn_distances(camera_centers, n_neighbors=n_neighbors).mean().item()  # FIXME: should use simple_knn when n_neighbors=3
+        mean_knn_distance = compute_knn_distances(camera_centers, n_neighbors=n_neighbors).mean().item()
         optimizer_config.LEARNING_RATE_RESIDUAL_PARAMS *= (0.3536 / mean_knn_distance) ** 2
 
     def lr_schedulers(self, optimizer_config: Framework.ConfigParameterList) -> dict[str, Callable[[int], float]]:

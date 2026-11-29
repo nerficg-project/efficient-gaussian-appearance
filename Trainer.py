@@ -119,7 +119,7 @@ class FasterGSVDATrainer(GuiTrainer):
         if self.OPTIMIZER.AUTO_OPACITY_LEARNING_RATE:
             # scenes with training views further apart get a larger opacity learning rate
             n_neighbors = max(1, min(3, camera_centers.shape[0] - 1))
-            mean_knn_distance = compute_knn_distances(camera_centers, n_neighbors=n_neighbors).mean().item()  # FIXME: should use simple_knn when n_neighbors=3
+            mean_knn_distance = compute_knn_distances(camera_centers, n_neighbors=n_neighbors).mean().item()
             distance_ratio = 0.3536 / mean_knn_distance
             self.OPTIMIZER.LEARNING_RATE_OPACITIES = min(max(0.025 * distance_ratio ** -0.6, 0.025), 0.05)
             Logger.log_info(f'auto opacity lr from mean camera distance {mean_knn_distance:.4f}: {self.OPTIMIZER.LEARNING_RATE_OPACITIES:.3e}')
