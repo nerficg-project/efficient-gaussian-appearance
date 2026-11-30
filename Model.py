@@ -10,15 +10,15 @@ from Cameras.Perspective import PerspectiveCamera
 from CudaUtils.MortonEncoding import morton_encode
 from CudaUtils.MultinomialSampling import multinomial
 from Datasets.Base import BaseDataset
-from Datasets.utils import BasicPointCloud, View
+from Datasets.utils import View
 from Logging import Logger
 from Methods.Base.Model import BaseModel
 from Cameras.utils import quaternion_to_rotation_matrix
 from Methods.FasterGSVDA.Appearance import create_appearance_model
+from Methods.FasterGSVDA.utils import GaussianPointCloud
 from Methods.FasterGSVDA.FasterGSVDACudaBackend import FusedAdam, update_3d_filter, relocation_adjustment, add_noise
 from Optim.adam_utils import replace_param_group_data, prune_param_groups, extend_param_groups, sort_param_groups, reset_state
 from Optim.lr_utils import LRDecayPolicy
-from Optim.knn_utils import compute_root_mean_squared_knn_distances
 from Optim.ppisp import PPISPWrapper
 
 
@@ -189,23 +189,16 @@ class Gaussians(torch.nn.Module):
             filter_3d = filter_3d.log()  # optimized implementation uses this to directly clamp scales in logspace
         self._filter_3d = filter_3d
 
-    def initialize_from_point_cloud(self, point_cloud: BasicPointCloud, use_mcmc: bool) -> None:
+    def initialize_from_point_cloud(self, point_cloud: GaussianPointCloud) -> None:
         """Initializes the model from a point cloud."""
         # initial means
         means = point_cloud.positions.cuda()
         n_initial_gaussians = means.shape[0]
         Logger.log_info(f'number of Gaussians at initialization: {n_initial_gaussians:,}')
-        # initial scales
-        distances = compute_root_mean_squared_knn_distances(means)
-        distances = distances * 0.1 if use_mcmc else distances
-        scales = distances.log()[..., None].repeat(1, 3)
-        # initial rotations
-        rotations = torch.zeros((n_initial_gaussians, 4), dtype=torch.float32, device='cuda')
-        rotations[:, 0] = 1.0
-        # initial opacities
-        initial_opacity = 0.5 if use_mcmc else 0.1
-        initial_opacity_logit = math.log(initial_opacity / (1.0 - initial_opacity))
-        opacities = torch.full((n_initial_gaussians, 1), fill_value=initial_opacity_logit, dtype=torch.float32, device='cuda')
+        # initial scales, rotations, and opacities
+        scales = point_cloud.scales.cuda().log()
+        rotations = point_cloud.rotations.cuda()
+        opacities = point_cloud.opacities.cuda().logit(eps=1e-6)
         # initial appearance parameters
         self.appearance.initialize_parameters(n_initial_gaussians, point_cloud.colors)
         # setup parameters

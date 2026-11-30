@@ -27,7 +27,7 @@ In 3D Gaussian Splatting (3DGS), third-degree spherical harmonics (SH) account f
 Our paper presents a controlled, end-to-end comparison of SH and recent spherical appearance models within a single optimized pipeline, and introduces a neural alternative that decodes compact per-primitive latent codes with a tiny shared MLP.
 
 This repository is that pipeline: a Faster-GS variant in which the appearance model is a swappable component.
-Everything else, from the optimized rasterizer to MCMC densification, PPISP, and warp-level culling, is inherited unchanged from the `main` branch of Faster-GS.
+Everything else, from the optimized rasterizer to MCMC densification, PPISP, warp-level culling, and dense initialization, is inherited unchanged from the `main` branch of Faster-GS.
 If you are interested in the details, we recommend you read our paper.
 
 __Appearance models__ (`Appearance/`, selected via `MODEL.APPEARANCE.TYPE`):
