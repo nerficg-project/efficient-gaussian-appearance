@@ -17,7 +17,7 @@ We built the complete pipeline, from optimization to a viewer that runs on phone
 
 > __Compact Neural Appearance Models for Efficient Gaussian Splatting__  
 > [Florian Hahlbohm](https://fhahlbohm.github.io), [Jorge Condor](https://arcanous98.github.io/), [Linus Franke](https://lfranke.github.io/), [Martin Eisemann](https://graphics.tu-bs.de/people/eisemann), [Marcus Magnor](https://graphics.tu-bs.de/people/magnor)  
-> _arXiv, 2026_  
+> _International Conference on 3D Vision (3DV), April 2027_  
 > __[Project page](https://fhahlbohm.github.io/efficient-gaussian-appearance)&nbsp;| [Paper](https://fhahlbohm.github.io/efficient-gaussian-appearance/assets/hahlbohm2026efficientgaussianappearance.pdf)&nbsp;| [Viewer](https://fhahlbohm.github.io/efficient-gaussian-appearance/viewer/)&nbsp;| [BibTeX](https://fhahlbohm.github.io/efficient-gaussian-appearance/assets/hahlbohm2026efficientgaussianappearance.bib)__
 
 
