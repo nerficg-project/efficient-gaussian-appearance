@@ -1,5 +1,5 @@
 // jit-compiled backward preprocess kernel for every appearance model (JIT_APPEARANCE_MODEL: 0 = precomputed
-// colors, 1 = sh, 2 = spherical voronoi, 3 = nasg, 4 = nasgabor, 5 = neural); the token preamble,
+// colors, 1 = sh, 2 = spherical voronoi, 3 = nasg, 4 = nasgabor, 5 = neural, 6 = sb); the token preamble,
 // preprocess_common.cuh, and the selected appearance file are prepended by the loader (plus, for the
 // neural model, the tcnn-generated eval_model and backward_eval_model)
 //
@@ -13,7 +13,7 @@
 // dynamic shared memory the launcher passes), and returns input gradients via dL_dx, no early
 // exits are allowed before it
 //
-// JIT_KERNEL_NAME expands to preprocess_backward_{precomputed|sh|sv|nasgabor|neural}_cu so the compiled
+// JIT_KERNEL_NAME expands to preprocess_backward_{precomputed|sh|sv|nasg|nasgabor|neural|sb}_cu so the compiled
 // variants are distinguishable in profiler traces and the rtc ptx cache
 
 __global__ void JIT_KERNEL_NAME(
@@ -122,6 +122,9 @@ __global__ void JIT_KERNEL_NAME(
 #elif JIT_APPEARANCE_MODEL == 5
     constexpr uint32_t n_residual_params = JIT_N_FEATURE_DIMS;
     const uint32_t n_active_residual_params = appearance_degree > 0 ? JIT_N_FEATURE_DIMS : 0;
+#elif JIT_APPEARANCE_MODEL == 6
+    constexpr uint32_t n_residual_params = sb_params_per_lobe * JIT_SB_N_LOBES;
+    const uint32_t n_active_residual_params = sb_params_per_lobe * appearance_degree;
 #endif
 
     // residual gradients are collected in shared memory for a coalesced write unless they exceed the static maximum
@@ -173,6 +176,14 @@ __global__ void JIT_KERNEL_NAME(
         primitive_idx, n_primitives,
         appearance_degree,
         contributes
+    );
+#elif JIT_APPEARANCE_MODEL == 6
+    if (contributes) dL_dmean3d_from_color = sb_residual_backward(
+        appearance.residual_params,
+        dL_dpre,
+        grad_residual_params_primitive,
+        mean3d, cam_position[0], primitive_idx,
+        appearance_degree
     );
 #endif
     // zero the gradients of inactive residual parameters and invisible primitives

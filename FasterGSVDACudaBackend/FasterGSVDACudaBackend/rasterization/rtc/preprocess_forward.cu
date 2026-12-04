@@ -1,12 +1,12 @@
 // jit-compiled forward preprocess kernel, shared by the training forward, optimized inference, and
 // pruning score paths for every appearance model (JIT_APPEARANCE_MODEL: 0 = precomputed colors, 1 = sh,
-// 2 = spherical voronoi, 3 = nasg, 4 = nasgabor, 5 = neural); the token preamble, preprocess_common.cuh, and the selected
+// 2 = spherical voronoi, 3 = nasg, 4 = nasgabor, 5 = neural, 6 = sb); the token preamble, preprocess_common.cuh, and the selected
 // appearance file are prepended by the loader (plus, for the neural model, the tcnn-generated eval_model)
 //
 // the appearance tensors are bundled in an AppearanceInputs struct (see appearance_params.h) and
 // appearance_degree is the appearance degree used for rendering (sh: active sh degree, neural:
-// number of enabled direction degrees, nasgabor: number of active lobes, sv: number of active sites)
-// JIT_KERNEL_NAME expands to preprocess_forward_{precomputed|sh|sv|nasgabor|neural}_cu so the compiled
+// number of enabled direction degrees, nasgabor/sb: number of active lobes, sv: number of active sites)
+// JIT_KERNEL_NAME expands to preprocess_forward_{precomputed|sh|sv|nasg|nasgabor|neural|sb}_cu so the compiled
 // variants are distinguishable in profiler traces and the rtc ptx cache
 
 __global__ void JIT_KERNEL_NAME(
@@ -256,6 +256,12 @@ __global__ void JIT_KERNEL_NAME(
         appearance.mlp_outputs[2 * n_primitives + primitive_idx] = mlp_output[2];
     }
 #endif
+#elif JIT_APPEARANCE_MODEL == 6
+    const float3 residual = sb_residual(
+        appearance.residual_params,
+        mean3d, cam_position[0],
+        primitive_idx, appearance_degree
+    );
 #endif
     const float3 base = base_activation(appearance.base_colors[primitive_idx]);
     float3 color = color_activation(base + residual);

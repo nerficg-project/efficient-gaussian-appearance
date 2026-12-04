@@ -65,6 +65,7 @@ namespace faster_gs::rasterization {
             case AppearanceModel::NASG: return "nasg";
             case AppearanceModel::NASGabor: return "nasgabor";
             case AppearanceModel::Neural: return "neural";
+            case AppearanceModel::SB: return "sb";
         }
         return "";
     }
@@ -99,6 +100,7 @@ namespace faster_gs::rasterization {
         preamble << "#define JIT_NASG_N_LOBES " << (precomputed ? 0 : m_nasg_n_lobes) << "u\n";
         preamble << "#define JIT_NASGABOR_N_LOBES " << (precomputed ? 0 : m_nasgabor_n_lobes) << "u\n";
         preamble << "#define JIT_SV_N_SITES " << (precomputed ? 0 : m_sv_n_sites) << "u\n";
+        preamble << "#define JIT_SB_N_LOBES " << (precomputed ? 0 : m_sb_n_lobes) << "u\n";
         preamble << "#define JIT_DIRECTION_GRADIENT " << (!precomputed && m_direction_gradient ? "true" : "false") << "\n";
 
         // the rtc source receives host-side code through two mechanisms: definitions that must match
@@ -130,6 +132,7 @@ namespace faster_gs::rasterization {
             case AppearanceModel::NASG: source += "\n" + read_rtc_kernel_file("appearance_nasg.cuh"); break;
             case AppearanceModel::NASGabor: source += "\n" + read_rtc_kernel_file("appearance_nasgabor.cuh"); break;
             case AppearanceModel::Neural: source += "\n" + read_rtc_kernel_file("appearance_neural.cuh"); break;
+            case AppearanceModel::SB: source += "\n" + read_rtc_kernel_file("appearance_sb.cuh"); break;
             case AppearanceModel::Precomputed: break;
         }
         source += "\n" + read_rtc_kernel_file(kernel_filename);
@@ -159,12 +162,13 @@ namespace faster_gs::rasterization {
         m_nasg_n_lobes = 0;
         m_nasgabor_n_lobes = 0;
         m_sv_n_sites = 0;
+        m_sb_n_lobes = 0;
         m_direction_gradient = false;
         invalidate_appearance_kernels();
     }
 
     void Rasterizer::set_appearance(const int appearance_model, const int max_degree, const int base_activation, const int residual_activation, const int color_activation, const bool direction_gradient) {
-        if (appearance_model < 1 || appearance_model > 5) throw std::runtime_error("FasterGSVDA: invalid appearance model id");
+        if (appearance_model < 1 || appearance_model > 6) throw std::runtime_error("FasterGSVDA: invalid appearance model id");
         const AppearanceModel appearance = static_cast<AppearanceModel>(appearance_model);
         reset_appearance(appearance, base_activation, residual_activation, color_activation);
         m_direction_gradient = direction_gradient;
@@ -174,6 +178,7 @@ namespace faster_gs::rasterization {
             case AppearanceModel::NASG: m_nasg_n_lobes = max_degree; break;
             case AppearanceModel::NASGabor: m_nasgabor_n_lobes = max_degree; break;
             case AppearanceModel::Neural: break;  // the residual mlp is configured via set_residual_mlp
+            case AppearanceModel::SB: m_sb_n_lobes = max_degree; break;
             case AppearanceModel::Precomputed: break;  // unreachable, the id is validated above
         }
     }

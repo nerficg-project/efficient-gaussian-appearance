@@ -3,13 +3,13 @@
 // no project includes, no cooperative_groups, only nvrtc built-ins and the tcnn rtc preamble
 //
 // tokens defined by the preamble generated in appearance.cu:
-//   JIT_APPEARANCE_MODEL: 0 = precomputed colors, 1 = spherical harmonics, 2 = spherical voronoi, 3 = nasg, 4 = nasgabor, 5 = neural (residual mlp)
+//   JIT_APPEARANCE_MODEL: 0 = precomputed colors, 1 = spherical harmonics, 2 = spherical voronoi, 3 = nasg, 4 = nasgabor, 5 = neural (residual mlp), 6 = spherical beta
 //   JIT_BASE_ACTIVATION: 0 = none, 1 = exp (exp(3x))
 //   JIT_RESIDUAL_ACTIVATION: 0 = none, 1 = tanh, 2 = softplus (beta=10)
 //   JIT_COLOR_ACTIVATION: 0 = none, 1 = relu, 2 = softplus (beta=10), 3 = sigmoid (sigmoid(4x)), 4 = hardsigmoid (clamp(x + 0.5, 0, 1)), 5 = satexp (1 - exp(-x))
 //   JIT_DIRECTION_GRADIENT: whether the color backward propagates through the view direction
 //   JIT_SH_REST_BASES, the neural tokens JIT_N_INPUT_DIMS, JIT_N_FEATURE_DIMS, JIT_BASE_INPUT,
-//   JIT_N_FREQUENCIES, JIT_CTX_BYTES, JIT_LOSS_SCALE, JIT_SH_DEGREE_MASK, JIT_NASG_N_LOBES, JIT_NASGABOR_N_LOBES, and JIT_SV_N_SITES
+//   JIT_N_FREQUENCIES, JIT_CTX_BYTES, JIT_LOSS_SCALE, JIT_SH_DEGREE_MASK, JIT_NASG_N_LOBES, JIT_NASGABOR_N_LOBES, JIT_SV_N_SITES, and JIT_SB_N_LOBES
 
 namespace faster_gs {
 

@@ -32,17 +32,18 @@ If you are interested in the details, we recommend you read our paper.
 
 __Appearance models__ (`Appearance/`, selected via `MODEL.APPEARANCE.TYPE`):
 
-| Type       | Model                                                                                                                                  | Config                      |
-|------------|----------------------------------------------------------------------------------------------------------------------------------------|-----------------------------|
-| `SH`       | Spherical harmonics as in [3DGS](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/)                                            | `fastergsvda_sh.yaml`       |
-| `SV`       | [Spherical Voronoi](https://sphericalvoronoi.github.io/): a soft partition of the direction sphere                                     | `fastergsvda_sv.yaml`       |
-| `NASG`     | Normalized anisotropic spherical Gaussians as in [Beyond Spherical Harmonics](https://arcanous98.github.io/projectPages/beyondSH.html) | `fastergsvda_nasg.yaml`     |
-| `NASGabor` | NASG lobes with an additional Gabor term from [Beyond Spherical Harmonics](https://arcanous98.github.io/projectPages/beyondSH.html)    | `fastergsvda_nasgabor.yaml` |
-| `Neural`   | Ours: per-primitive latent codes decoded by a tiny shared MLP ([tiny-cuda-nn](https://github.com/NVlabs/tiny-cuda-nn) `FullyFusedMLP`) | `fastergsvda_neural.yaml`   |
+| Type       | Model                                                                                                                                  | Config                      | Compared in paper |
+|------------|----------------------------------------------------------------------------------------------------------------------------------------|-----------------------------|-------------------|
+| `SH`       | Spherical harmonics as in [3DGS](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/)                                            | `fastergsvda_sh.yaml`       | yes               |
+| `SV`       | [Spherical Voronoi](https://sphericalvoronoi.github.io/): a soft partition of the direction sphere                                     | `fastergsvda_sv.yaml`       | yes               |
+| `NASG`     | Normalized anisotropic spherical Gaussians as in [Beyond Spherical Harmonics](https://arcanous98.github.io/projectPages/beyondSH.html) | `fastergsvda_nasg.yaml`     | yes               |
+| `NASGabor` | NASG lobes with an additional Gabor term from [Beyond Spherical Harmonics](https://arcanous98.github.io/projectPages/beyondSH.html)    | `fastergsvda_nasgabor.yaml` | yes               |
+| `Neural`   | Ours: per-primitive latent codes decoded by a tiny shared MLP ([tiny-cuda-nn](https://github.com/NVlabs/tiny-cuda-nn) `FullyFusedMLP`) | `fastergsvda_neural.yaml`   | yes               |
+| `SB`       | Spherical beta lobes as in [Deformable Beta Splatting](https://rongliu-leo.github.io/beta-splatting/)                                  | `fastergsvda_sb.yaml`       | no                |
 
 `fastergsvda_none.yaml` trains view-independent colors (degree-0 SH) as a lower bound.
 All models share the same color formulation, `color = color_activation(base_activation(base) + residual(direction))`, with the activations chosen in the config (`BASE_ACTIVATION`, `RESIDUAL_ACTIVATION`, `COLOR_ACTIVATION`).
-The learning-rate schedules in the six configs are the ones used for the paper.
+The learning-rate schedules in the configs are the ones used for the paper, except for `fastergsvda_sb.yaml`, which uses the constant learning rates of the spherical beta reference.
 
 __Fused appearance evaluation:__  
 Instead of one kernel per model, the rasterizer's preprocess kernels are JIT-compiled for the configured appearance model and activations using runtime code generation ([`rasterization/rtc/`](FasterGSVDACudaBackend/FasterGSVDACudaBackend/rasterization/rtc) in the CUDA backend).
@@ -51,7 +52,7 @@ Adding a model means adding one Python class to `Appearance/` and one CUDA chunk
 Set `RENDERER.USE_FUSED_APPEARANCE: false` to precompute colors outside the rasterizer instead, e.g., for debugging.
 
 __WebGL viewer:__  
-`viewer/` contains a standalone Three.js viewer that implements all five appearance models, the PPISP post-processing, and a benchmark mode over the baked test cameras, so the comparison extends to laptop and mobile GPUs.
+`viewer/` contains a standalone Three.js viewer that implements all six appearance models, the PPISP post-processing, and a benchmark mode over the baked test cameras, so the comparison extends to laptop and mobile GPUs.
 It is hosted at https://fhahlbohm.github.io/efficient-gaussian-appearance/viewer/ together with a checkpoint for every scene and appearance model of the main benchmark (Table 1 in the paper).
 See [viewer/README.md](viewer/README.md) for the file format, the export script, and how to run it locally.
 
@@ -136,6 +137,7 @@ We thank the authors of the following works, whose ideas and open-source impleme
 - Di Sario et al. [_Spherical Voronoi: Directional Appearance as a Differentiable Partition of the Sphere._](https://sphericalvoronoi.github.io/) CVPR 2026.
 - Miazga et al. [_Beyond Spherical Harmonics: Rethinking Appearance Models for Radiance Reconstruction._](https://arcanous98.github.io/projectPages/beyondSH.html) EGSR 2026.
 - Duckworth et al. [_SMERF: Streamable Memory Efficient Radiance Fields for Real-Time Large-Scene Exploration._](https://smerf-3d.github.io/) SIGGRAPH 2024.
+- Liu et al. [_Deformable Beta Splatting._](https://rongliu-leo.github.io/beta-splatting/) SIGGRAPH 2025.
 
 The web viewer builds on [Three.js](https://threejs.org/) and borrows its splat sorting from the [PlayCanvas engine](https://github.com/playcanvas/engine) and its packed Gaussian parameter and SH layouts from [Spark](https://sparkjs.dev/).
 

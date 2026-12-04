@@ -11,7 +11,7 @@ namespace faster_gs::rasterization {
     // registers the directories used for jit runtime compilation (called once at import time)
     void set_rtc_dirs(const std::string& cache_dir, const std::string& include_dir, const std::string& kernel_dir);
 
-    enum class AppearanceModel : int { Precomputed = 0, SH = 1, SV = 2, NASG = 3, NASGabor = 4, Neural = 5 };
+    enum class AppearanceModel : int { Precomputed = 0, SH = 1, SV = 2, NASG = 3, NASGabor = 4, Neural = 5, SB = 6 };
 
     // owns the jit-compiled preprocess kernels of the configured appearance model, an appearance-independent
     // kernel pair for the precomputed-colors path, and (neural only) the jit-fused tcnn residual mlp
@@ -67,6 +67,7 @@ namespace faster_gs::rasterization {
         int m_nasg_n_lobes = 0;
         int m_nasgabor_n_lobes = 0;
         int m_sv_n_sites = 0;
+        int m_sb_n_lobes = 0;
         bool m_direction_gradient = false;
         std::unique_ptr<tcnn::NetworkWithInputEncoding<__half>> m_model;
         torch::Tensor m_params_jit;

@@ -18,7 +18,7 @@ def initialize_appearance(
 ) -> None:
     """Configures the rasterizer's jit-compiled kernels for the given appearance model."""
     # ids match the backend enums (see appearance.h)
-    appearance_model_ids = {'sh': 1, 'sv': 2, 'nasg': 3, 'nasgabor': 4, 'neural': 5}  # 0 is the internal precomputed-colors variant
+    appearance_model_ids = {'sh': 1, 'sv': 2, 'nasg': 3, 'nasgabor': 4, 'neural': 5, 'sb': 6}  # 0 is the internal precomputed-colors variant
     base_activation_ids = {'none': 0, 'exp': 1}
     residual_activation_ids = {'none': 0, 'tanh': 1, 'softplus': 2}
     color_activation_ids = {'none': 0, 'relu': 1, 'softplus': 2, 'sigmoid': 3, 'hardsigmoid': 4, 'satexp': 5}

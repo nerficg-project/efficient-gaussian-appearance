@@ -48,7 +48,7 @@ function entryVariants(manifest, entry) {
 }
 
 // display order of the appearance models in the filters
-const MODEL_ORDER = ["sh", "sv", "nasg", "nasgabor", "neural"];
+const MODEL_ORDER = ["sh", "sv", "nasg", "nasgabor", "neural", "sb"];
 
 // Segmented control: one button per [value, label] under a sliding highlight.
 // layout() positions the highlight once the element is in the DOM; setting
@@ -172,6 +172,7 @@ export function chooseModel(sections, manifest, defaultFilter, defaultForce) {
 //   NASG (3): 12 fp16 per lobe (frame x and z, 2*lambda, anisotropy,
 //     normalization constant, activated rgb weights).
 //   NASGabor (4): the NASG layout plus the Gabor frequency (13 fp16 per lobe).
+//   SB (5): 7 fp16 per lobe (unit axis, sharpness 4*exp(b), activated color).
 // fp16 streams use 8 values per RGBA32UI texel, at most 8 textures. The file
 // also carries the test-set viewpoints for the benchmark. Nothing is repacked;
 // the only derived data is the float splat centers for the CPU sorter.
@@ -179,11 +180,11 @@ export function chooseModel(sections, manifest, defaultFilter, defaultForce) {
 
 const MAGIC = "NGSPLAT\n";
 const SH_C0 = 0.28209479177387814;
-// header flags bits 3-4 + bit 6 (high bit); Neural = 0, the others follow the
-// backend enum
-export const APPEARANCE_MODELS = ["neural", "sh", "sv", "nasg", "nasgabor"];
+// header flags bits 3-4 + bit 6 (high bit); Neural = 0, the others follow in
+// backend enum order
+export const APPEARANCE_MODELS = ["neural", "sh", "sv", "nasg", "nasgabor", "sb"];
 export const APPEARANCE_NAMES = {
-    sh: "SH", sv: "SV", nasg: "NASG", nasgabor: "NASGabor", neural: "Neural",
+    sh: "SH", sv: "SV", nasg: "NASG", nasgabor: "NASGabor", neural: "Neural", sb: "SB",
 };
 // header colorActivation codes
 export const COLOR_ACTIVATION_NAMES = ["relu", "softplus (β10)", "sigmoid (4x)", "satexp", "hardsigmoid", "none"];
@@ -238,7 +239,7 @@ export function loadNgsplat(buffer) {
     const numSplats = u32();
     const textureWidth = u32();
     const textureHeight = u32();
-    // Neural: encoded feature dims | SH: 0 | SV: sites | NASG/NASGabor: lobes
+    // Neural: encoded feature dims | SH: 0 | SV/NASG/NASGabor/SB: sites/lobes
     const modelDims = u32();
     const nFrequencies = u32(); // Neural only, informational
     // Neural: bit l = view-direction SH degree l (1..6) is an mlp input;
@@ -334,7 +335,7 @@ export function loadNgsplat(buffer) {
                 throw new Error(`sh degrees must be contiguous 1..3, got mask ${shDegreeMask}`);
             paramComponents = degrees.map((l) => SH_PACK_LEVELS[l - 1].words);
         } else {
-            const perUnit = { sv: 7, nasg: 12, nasgabor: 13 }[appearance];
+            const perUnit = { sv: 7, nasg: 12, nasgabor: 13, sb: 7 }[appearance];
             if (appearance === "sv") nSites = modelDims;
             else nLobes = modelDims;
             const nValues = modelDims * perUnit;
@@ -503,8 +504,8 @@ export function applyAppearanceOverride(model, appearance, dummyConfigs) {
     } else if (appearance === "sv") {
         out.nSites = config.nSites;
         out.paramTexData = Array.from({ length: Math.ceil(out.nSites * 7 / 8) }, (_, i) => halfTex(23 + i));
-    } else if (appearance === "nasg" || appearance === "nasgabor") {
-        const perLobe = appearance === "nasg" ? 12 : 13;
+    } else if (appearance === "nasg" || appearance === "nasgabor" || appearance === "sb") {
+        const perLobe = { nasg: 12, nasgabor: 13, sb: 7 }[appearance];
         out.nLobes = config.nLobes;
         out.paramTexData = Array.from(
             { length: Math.ceil(out.nLobes * perLobe / 8) }, (_, i) => halfTex(31 + i));
@@ -576,7 +577,7 @@ export function captureDefines(model, { renderBase, renderResidual, weightSource
         ].join("\n");
     if (model.appearance === "sv")
         return [...common, `#define N_SITES ${model.nSites}`, ""].join("\n");
-    if (model.appearance === "nasg" || model.appearance === "nasgabor")
+    if (model.appearance === "nasg" || model.appearance === "nasgabor" || model.appearance === "sb")
         return [...common, `#define N_LOBES ${model.nLobes}`, ""].join("\n");
     let off = model.baked ? 0 : model.featureDim + (model.sh0Input ? 1 : 0);
     const degreeOff = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
@@ -839,6 +840,20 @@ function neuralResidual(model, layers, i, dir) {
         : h;
 }
 
+// SB: max(<dir, axis>, 0)^sharpness-weighted lobe color sum (7 values per lobe)
+function sbResidual(model, i, dir) {
+    const p = splatHalfParams(model, i);
+    const res = [0, 0, 0];
+    for (let l = 0; l < model.nLobes; l++) {
+        const b = 7 * l;
+        const vMu = dir[0] * p[b] + dir[1] * p[b + 1] + dir[2] * p[b + 2];
+        if (vMu <= 0) continue;
+        const w = Math.pow(vMu, p[b + 3]);
+        for (let ch = 0; ch < 3; ch++) res[ch] += w * p[b + 4 + ch];
+    }
+    return res;
+}
+
 export function referenceCaptureColor(model, layers, i, camPos, camFwd, { renderBase, renderResidual }) {
     const w0 = model.splatData[i * 4];
     const opacity8 = (w0 >>> 24) & 0xFF;
@@ -873,6 +888,7 @@ export function referenceCaptureColor(model, layers, i, camPos, camFwd, { render
             : model.appearance === "sv" ? svResidual(model, i, rel)
             : model.appearance === "nasg" ? nasgResidual(model, i, rel)
             : model.appearance === "nasgabor" ? nasgaborResidual(model, i, rel)
+            : model.appearance === "sb" ? sbResidual(model, i, rel)
             : neuralResidual(model, layers, i, rel);
     }
     const rgb = [0, 1, 2].map((k) => {

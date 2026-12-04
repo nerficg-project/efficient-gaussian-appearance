@@ -10,7 +10,7 @@ import { createSplatSorter } from "./sorter.js";
 // Three.js viewer for .ngsplat exports (Compact Neural Appearance Models for
 // Efficient Gaussian Splatting). EWA splatting with CPU-sorted alpha blending;
 // the per-splat view-dependent color color_activation(base + residual(dir))
-// comes from one of five appearance models (SH, SV, NASG, NASGabor, Neural),
+// comes from one of six appearance models (SH, SV, NASG, NASGabor, Neural, SB),
 // evaluated in a capture pass that reruns only when the camera moves. The
 // Benchmark GUI folder times the file's baked test-set viewpoints at a fixed
 // viewport (720p with native intrinsics matches the reference benchmark).
@@ -179,9 +179,9 @@ async function main() {
             + `${(model.baseOffset + 255 * model.baseScale).toFixed(2)}]`,
         baseActivation: model.baseExp ? "exp" : "none",
         colorActivation: COLOR_ACTIVATION_NAMES[model.colorActivation],
-        // for SV/NASG/NASGabor the residual activation is pre-applied at export
+        // for SV/NASG/NASGabor/SB the residual activation is pre-applied at export
         residualActivation: RESIDUAL_ACTIVATION_NAMES[model.residualActivation]
-            + (["sv", "nasg", "nasgabor"].includes(model.appearance) ? " (baked)" : ""),
+            + (["sv", "nasg", "nasgabor", "sb"].includes(model.appearance) ? " (baked)" : ""),
         testViews: String(model.testCameras.length),
     };
     if (model.appearance === "sh") {
@@ -190,7 +190,7 @@ async function main() {
             + `(7/8/6-bit quantized)`;
     } else if (model.appearance === "sv") {
         sceneInfo.sites = String(model.nSites);
-    } else if (model.appearance === "nasg" || model.appearance === "nasgabor") {
+    } else if (model.appearance === "nasg" || model.appearance === "nasgabor" || model.appearance === "sb") {
         sceneInfo.lobes = String(model.nLobes);
     } else {  // Neural
         const rawFeatures = model.nFrequencies
@@ -1012,9 +1012,9 @@ void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
             modelFolder.add(sceneInfo, "coefficients").name("Coefficients").disable();
         } else if (model.appearance === "sv") {
             modelFolder.add(sceneInfo, "sites").name("Voronoi sites").disable();
-        } else if (model.appearance === "nasg" || model.appearance === "nasgabor") {
+        } else if (model.appearance === "nasg" || model.appearance === "nasgabor" || model.appearance === "sb") {
             modelFolder.add(sceneInfo, "lobes")
-                .name(model.appearance === "nasg" ? "Lobes" : "Gabor lobes").disable();
+                .name({ nasg: "Lobes", nasgabor: "Gabor lobes", sb: "Beta lobes" }[model.appearance]).disable();
         } else {  // Neural
             modelFolder.add(sceneInfo, "features").name("Features").disable();
             modelFolder.add(sceneInfo, "degrees").name("SH degrees").disable();

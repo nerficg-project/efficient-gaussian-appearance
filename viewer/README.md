@@ -7,7 +7,7 @@ https://fhahlbohm.github.io/efficient-gaussian-appearance/viewer/.
 A standalone Three.js viewer for `.ngsplat` exports (written by
 `export_ngsplat.py`): standard 3D Gaussian Splatting (EWA projection,
 CPU-sorted back-to-front alpha blending) where the per-splat view-dependent
-color comes from one of five appearance models, selected by the file header:
+color comes from one of six appearance models, selected by the file header:
 
 - **SH** — per-splat spherical harmonics up to degree 3, quantized to the
   packed 7/8/6-bit-per-level layout Spark uses;
@@ -17,7 +17,8 @@ color comes from one of five appearance models, selected by the file header:
 - **NASGabor** — NASG lobes with an additional Gabor term;
 - **Neural** — a small shared residual MLP over per-splat features (default: 2
   hidden layers × 16 neurons, ReLU, **no biases**, fp16 weights —
-  tiny-cuda-nn `FullyFusedMLP`).
+  tiny-cuda-nn `FullyFusedMLP`);
+- **SB** — spherical beta lobes.
 
 ## Color model
 
@@ -72,6 +73,9 @@ shader work is only the direction-dependent part of each model:
   exporter writes the full layout instead: the encoded features and the whole
   layer-0 matrix. Both layouts load (header flags bit 2) and produce identical
   output.
+- **SB**: `residual = Σ max(⟨dir, axisₗ⟩, 0)^sharpnessₗ · colorₗ`. Axes are
+  stored as unit vectors, sharpnesses as `4 · exp(b)`, and colors activated,
+  so the shader evaluates one dot product and one `pow` per lobe.
 
 The **Shading** control mirrors the reference renderer's debug switches:
 
@@ -94,7 +98,7 @@ not the pixel). The per-frame splat pass just reads the
 cache. The shared scaffolding (`shaders/capture_common.glsl` — uniforms, color
 activation, behind-plane early-out, base/residual shading toggles) is spliced
 together with the active appearance model's chunk (`eval_sh` / `eval_sv` /
-`eval_nasg` / `eval_nasgabor` / `eval_neural.glsl`), each defining
+`eval_nasg` / `eval_nasgabor` / `eval_neural` / `eval_sb.glsl`), each defining
 `residualColor(texel, dir)`.
 Model dims / activations are `#define`d into the shader from the file header
 at load time (`utils.js` `captureDefines`).
@@ -206,9 +210,9 @@ splat centers for the CPU sorter:
 - per-splat residual parameter textures, one appearance model per file (header
   flags bits 3–4 + bit 6): SH — one packed texture per degree level (RG32UI
   9×7-bit / RGBA32UI 15×8-bit / 21×6-bit signed codes, per-level scales in the
-  header); SV / NASG / NASGabor — fp16 value streams of 7 per site / 12 or 13
-  per lobe (activations and lobe frames pre-baked), up to 8 textures; Neural —
-  1–2 RGBA32UI textures of 8 fp16 values each (`h0_static`, the baked
+  header); SV / NASG / NASGabor / SB — fp16 value streams of 7 / 12 / 13 / 7
+  per site/lobe (activations and lobe frames pre-baked), up to 8 textures;
+  Neural — 1–2 RGBA32UI textures of 8 fp16 values each (`h0_static`, the baked
   view-independent share of MLP layer 0, or the encoded features in the full
   layout) plus the MLP weights as fp16 bits in capture-shader texel order
   (layer 0 = the view-direction columns only, zero-padded to a multiple of 4 —
@@ -260,7 +264,7 @@ In the **Paper Benchmark** section of single checkpoints the selector has no
 the file does not carry that model, its residual parameters are replaced by
 dummy values sized by `dummy_params.json` (defaults mirror the training
 configs: SH degree 3, 7 Voronoi sites, 1 NASG / NASGabor lobe, Neural 16×2
-with degrees 0–3; edit the json to benchmark other sizes), while the
+with degrees 0–3, 2 SB lobes; edit the json to benchmark other sizes), while the
 Gaussians, cameras, and activation codes are kept. Every appearance model can
 thus be benchmarked on the *same* set of Gaussians, one run per model (fair on
 devices that throttle under sustained load). The residual colors are
@@ -273,7 +277,7 @@ results mark such runs with "dummy params".
 | Parameter | Values | Effect |
 |---|---|---|
 | `model` | `.ngsplat` path or URL | load that file directly, skipping the gallery |
-| `appearance` | `sh`, `sv`, `nasg`, `nasgabor`, `neural` | force the appearance model (dummy parameters if the file lacks it) |
+| `appearance` | `sh`, `sv`, `nasg`, `nasgabor`, `neural`, `sb` | force the appearance model (dummy parameters if the file lacks it) |
 | `view` | test view index | start on that baked test viewpoint |
 | `residual` | `0` | start in "Base color only" shading |
 | `base` | `0` | start in "Residual only" shading |
@@ -283,6 +287,6 @@ results mark such runs with "dummy params".
 Some mobile drivers return wrong values from fragment-stage integer texture
 fetches (seen on Samsung Android GPUs) without any GL error, so only a
 functional check can catch it: at startup, the first 64 splats are evaluated on
-the CPU (`utils.js`, which implements all five appearance models) and compared
+the CPU (`utils.js`, which implements all six appearance models) and compared
 against the capture pass. A mismatch > 3/255 falls back to vertex-stage
 capture and logs a warning.

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
 Export a trained FasterGSVDA checkpoint to a compact .ngsplat binary for the
-web viewer in this directory. All five appearance models are supported —
-SH, SV (spherical Voronoi), NASG, NASGabor, and Neural (residual mlp) —
-selected by the checkpoint's MODEL.APPEARANCE.TYPE and marked in the header
-flags (bits 3-4 + bit 6). The file contains the EXACT texture payloads the
-viewer uploads (splat geometry, the per-splat residual parameters, and for
-Neural the fp16 MLP weights in capture-shader texel order), so the viewer does
-zero repacking.
+web viewer in this directory. All six appearance models are supported —
+SH, SV (spherical Voronoi), NASG, NASGabor, Neural (residual mlp), and SB
+(spherical beta) — selected by the checkpoint's MODEL.APPEARANCE.TYPE and
+marked in the header flags (bits 3-4 + bit 6). The file contains the EXACT
+texture payloads the viewer uploads (splat geometry, the per-splat residual
+parameters, and for Neural the fp16 MLP weights in capture-shader texel
+order), so the viewer does zero repacking.
 
 Every model shares the composition color = COLOR_ACTIVATION(BASE_ACTIVATION(
 base) + residual), and every activation of the reference implementation is
@@ -31,12 +31,14 @@ The per-splat residual payloads are optimized for the viewer's per-frame eval:
     lobe).
   - Neural: fp16 h0_static (the baked view-independent share of mlp layer 0)
     plus the view-direction weight columns — see the layer-0 bake below.
+  - SB: activated lobes (unit axis, sharpness 4 * exp(b), activated rgb
+    color; 7 fp16 values per lobe).
 
 Neural color model (must match the training code: the fused rasterizer kernels
 in the CUDA backend's rasterization/rtc/{preprocess_forward.cu,
 preprocess_common.cuh, appearance_neural.cuh} and the PyTorch reference in
-../Appearance/{Base,Neural,utils}.py; the SV/NASG/NASGabor formulas mirror
-appearance_{sv,nasg,nasgabor}.cuh the same way):
+../Appearance/{Base,Neural,utils}.py; the SV/NASG/NASGabor/SB formulas mirror
+appearance_{sv,nasg,nasgabor,sb}.cuh the same way):
 
     d        = base_colors + 0.5 (the 0.5 shift the color activation applies; not for satexp)
     input    = [encoded features (F), SH_C0 (unless disabled), sh_degrees(dir)]
@@ -92,7 +94,7 @@ Binary layout (little-endian). P = texWidth * texHeight padded texel count.
   texWidth         u32                 2048
   texHeight        u32                 ceil(numSplats / texWidth)
   featureDim       u32                 SH: 0; SV: number of sites;
-                                       NASG/NASGabor: number of lobes; Neural:
+                                       NASG/NASGabor/SB: number of lobes; Neural:
                                        ENCODED mlp feature dims (with the baked
                                        layer 0 informational — the features
                                        only exist inside h0_static)
@@ -106,7 +108,7 @@ Binary layout (little-endian). P = texWidth * texHeight padded texel count.
   residualActivation u32               0 none | 1 tanh | 2 softplus. Functional
                                        for Neural (applied to the mlp output) and
                                        SH (applied to the band sum);
-                                       informational for SV/NASG/NASGabor (baked into
+                                       informational for SV/NASG/NASGabor/SB (baked into
                                        the stored site colors / lobe weights)
   nNeurons         u32                 0 for non-Neural models
   nHiddenLayers    u32                 0 for non-Neural models
@@ -116,7 +118,7 @@ Binary layout (little-endian). P = texWidth * texHeight padded texel count.
                                        clear = full layout, see above)
                                        bits 3-4 + bit 6 (the high bit) =
                                        appearance model id: 1 SH | 2 SV |
-                                       3 NASG | 4 NASGabor | 0 Neural
+                                       3 NASG | 4 NASGabor | 0 Neural | 5 SB
                                        bit 5 = BASE_ACTIVATION exp
                                        bit 7 = PPISP block present
   baseScale        f32                 d = baseOffset + code8 * baseScale
@@ -154,9 +156,9 @@ Binary layout (little-endian). P = texWidth * texHeight padded texel count.
                                        21×6-bit codes for degree 3 (fields
                                        bit-packed little-endian, signed,
                                        symmetric per-level scale).
-                                       SV/NASG/NASGabor: the activated site/lobe
+                                       SV/NASG/NASGabor/SB: the activated site/lobe
                                        values (SV 7 per site, NASG 12 /
-                                       NASGabor 13 per lobe), 8 fp16 values per
+                                       NASGabor 13 / SB 7 per lobe), 8 fp16 values per
                                        RGBA32UI texel, at most 8 textures.
                                        Neural: k = ceil(nNeurons/8) RGBA32UI
                                        textures (c=4), 8 fp16 baked h0_static
@@ -237,13 +239,13 @@ COLOR_ACTIVATION_CODES = {'relu': 0, 'softplus': 1, 'sigmoid': 2, 'satexp': 3, '
 # applied in the shader when the exp base sits between the raw base and it
 SHIFTED_COLOR_ACTIVATIONS = {'none', 'relu', 'softplus', 'hardsigmoid'}
 # residual activation codes: functional for Neural (applied to the mlp output)
-# and SH (applied to the band sum in the shader); informational for SV/NASG/NASGabor
+# and SH (applied to the band sum in the shader); informational for SV/NASG/NASGabor/SB
 # (baked into the stored site colors / lobe weights)
 RESIDUAL_CODES = {'none': 0, 'tanh': 1, 'softplus': 2}
 
 # appearance model id, header flags bits 3-4 plus bit 6 as the high bit; Neural
-# is 0, the others follow the backend enum
-APPEARANCE_MODEL_IDS = {'sh': 1, 'sv': 2, 'nasg': 3, 'nasgabor': 4, 'neural': 0}
+# is 0, the others follow in backend enum order
+APPEARANCE_MODEL_IDS = {'sh': 1, 'sv': 2, 'nasg': 3, 'nasgabor': 4, 'neural': 0, 'sb': 5}
 
 # the viewer reads the per-splat residual parameters from at most 8 RGBA32UI
 # textures holding 8 fp16 values each
@@ -259,8 +261,9 @@ NASGABOR_FREQUENCY_SCALE = 20.0
 NASGABOR_EPS = 5e-6
 NASGABOR_EPS_NORM = 1e-8
 NASGABOR_POLE_EPS = 1e-7
-# exp'd SV temperatures are stored as fp16; the softmax is effectively a hard
-# assignment far below this, so the clamp is invisible
+# exp'd SV temperatures and SB sharpnesses are stored as fp16; the softmax is
+# effectively a hard assignment and an SB lobe a point far below this, so the
+# clamp is invisible
 FP16_SAFE_MAX = 60000.0
 
 # PPISP constants (match ppisp_math.cuh): ZCA blocks mapping the 8 color latents to
@@ -276,7 +279,7 @@ PPISP_CRF_MIN = (0.3, 0.3, 0.1)  # toe, shoulder, gamma
 
 # fallback config when neither the checkpoint nor a training_config.yaml
 # provides a value (matches the tracked fastergsvda_*.yaml configs); the keys
-# after 'sh_degree' apply to the Neural appearance model only
+# from 'base_input' to 'hidden_activation' apply to the Neural appearance model only
 CONFIG_DEFAULTS = {
     'appearance_type': 'neural',
     'base_activation': 'none',
@@ -292,6 +295,7 @@ CONFIG_DEFAULTS = {
     'n_neurons': 16,
     'n_hidden_layers': 2,
     'hidden_activation': 'relu',
+    'sb_n_lobes': 2,
 }
 # config keys printed per appearance model (the checkpoint carries all
 # sub-blocks, so only the selected model's keys are relevant)
@@ -300,7 +304,8 @@ CONFIG_PRINT_KEYS = {
     'sv': ['appearance_type', 'base_activation', 'residual_activation', 'color_activation', 'n_sites'],
     'nasg': ['appearance_type', 'base_activation', 'residual_activation', 'color_activation', 'nasg_n_lobes'],
     'nasgabor': ['appearance_type', 'base_activation', 'residual_activation', 'color_activation', 'n_lobes'],
-    'neural': [key for key in CONFIG_DEFAULTS if key not in ('sh_degree', 'n_sites', 'nasg_n_lobes', 'n_lobes')],
+    'neural': [key for key in CONFIG_DEFAULTS if key not in ('sh_degree', 'n_sites', 'nasg_n_lobes', 'n_lobes', 'sb_n_lobes')],
+    'sb': ['appearance_type', 'base_activation', 'residual_activation', 'color_activation', 'sb_n_lobes'],
 }
 
 
@@ -524,7 +529,7 @@ def apply_color_activation(raw, activation):
 
 
 # ────────────────────────────────────────────────────────────────────────────
-# SH / SV / NASG / NASGabor payloads: the stored per-splat values are the ACTIVATED
+# SH / SV / NASG / NASGabor / SB payloads: the stored per-splat values are the ACTIVATED
 # residual parameters (fp16, 8 per RGBA32UI texel), so the viewer evaluates the
 # view-dependent residual without re-applying the per-parameter activations.
 # The reference evaluators below mirror the viewer shaders exactly and are used
@@ -788,6 +793,35 @@ def nasgabor_residual_reference(values, directions):
     return result.astype(np.float32)
 
 
+def build_sb_payload(residual_params, config, residual_act):
+    """Activated spherical beta lobes [N, L * 7]: unit lobe axis xyz,
+    sharpness 4 * exp(b), activated lobe color rgb (matching the fused kernels)."""
+    n, n_lobes, _ = residual_params.shape
+    if n_lobes != config['sb_n_lobes']:
+        print(f'WARNING: the config says N_LOBES={config["sb_n_lobes"]} but the checkpoint holds '
+              f'{n_lobes} lobes - exporting what the checkpoint holds')
+    theta, phi = residual_params[..., 0], residual_params[..., 1]
+    sharpness = 4.0 * np.exp(residual_params[..., 2:3])
+    if float(sharpness.max(initial=0.0)) > FP16_SAFE_MAX:
+        print(f'note: {int((sharpness > FP16_SAFE_MAX).sum())} lobe sharpnesses exceed the fp16 range '
+              f'and are clamped to {FP16_SAFE_MAX:.0f}')
+    values = np.concatenate([
+        np.stack([np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)], axis=-1),
+        np.minimum(sharpness, FP16_SAFE_MAX),
+        apply_residual_activation(residual_params[..., 3:6], residual_act),
+    ], axis=-1)
+    return values.reshape(n, -1).astype(np.float32), n_lobes
+
+
+def sb_residual_reference(values, directions):
+    """Viewer-shader reference: sum of max(<dir, axis>, 0)^sharpness-weighted lobe colors."""
+    n = values.shape[0]
+    lobes = values.reshape(n, -1, 7)
+    v_mu = (lobes[..., 0:3] * directions[:, None]).sum(axis=-1)
+    weights = np.where(v_mu > 0.0, np.maximum(v_mu, 0.0) ** lobes[..., 3], 0.0)
+    return (weights[..., None] * lobes[..., 4:7]).sum(axis=1).astype(np.float32)
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # PPISP: numpy port of the forward pass (ppisp_math.cuh), used to bake the
 # response curve and to check the export against the CUDA output
@@ -1036,6 +1070,7 @@ def read_appearance_config(appearance):
     nasg = appearance.get('NASG') or {}
     nasgabor = appearance.get('NASGABOR') or {}
     neural = appearance.get('NEURAL') or {}
+    sb = appearance.get('SB') or {}
     config = {}
     if 'TYPE' in appearance: config['appearance_type'] = str(appearance['TYPE']).lower()
     if 'BASE_ACTIVATION' in appearance: config['base_activation'] = str(appearance['BASE_ACTIVATION']).lower()
@@ -1052,6 +1087,7 @@ def read_appearance_config(appearance):
     if 'N_HIDDEN_LAYERS' in neural: config['n_hidden_layers'] = int(neural['N_HIDDEN_LAYERS'])
     if 'HIDDEN_ACTIVATION' in neural: config['hidden_activation'] = str(neural['HIDDEN_ACTIVATION']).lower()
     if 'FEATURE_DIM' in neural: config['feature_dim'] = int(neural['FEATURE_DIM'])
+    if 'N_LOBES' in sb: config['sb_n_lobes'] = int(sb['N_LOBES'])
     return config
 
 
@@ -1517,6 +1553,9 @@ def main():
             elif model_type == 'nasg':
                 param_values, export_count = build_nasg_payload(
                     residual_params, config, config['residual_activation'], active_degree)
+            elif model_type == 'sb':
+                param_values, export_count = build_sb_payload(
+                    residual_params, config, config['residual_activation'])
             else:  # NASGabor
                 param_values, export_count = build_nasgabor_payload(
                     residual_params, config, config['residual_activation'], active_degree)
@@ -1575,7 +1614,7 @@ def main():
     else:
         stored = param_values[:4].astype(np.float16).astype(np.float32)
         residual = {'sv': sv_residual_reference, 'nasg': nasg_residual_reference,
-                    'nasgabor': nasgabor_residual_reference}[model_type](stored, dirs)
+                    'nasgabor': nasgabor_residual_reference, 'sb': sb_residual_reference}[model_type](stored, dirs)
     base_term = np.exp(3.0 * base[:4]) if config['base_activation'] == 'exp' else base[:4]
     shader_shift = 0.5 if config['color_activation'] in SHIFTED_COLOR_ACTIVATIONS \
         and config['base_activation'] == 'exp' else 0.0

@@ -16,5 +16,8 @@
         "degrees": [0, 1, 2, 3],
         "nNeurons": 16,
         "nHiddenLayers": 2
+    },
+    "sb": {
+        "nLobes": 2
     }
 }

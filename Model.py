@@ -527,7 +527,7 @@ class Gaussians(torch.nn.Module):
 
 @Framework.Configurable.configure(
     APPEARANCE=Framework.ConfigParameterList(
-        TYPE='SH',  # class name of an appearance model from Methods/FasterGSVDA/Appearance ('SH', 'SV', 'NASG', 'NASGabor', 'Neural')
+        TYPE='SH',  # class name of an appearance model from Methods/FasterGSVDA/Appearance ('SH', 'SV', 'NASG', 'NASGabor', 'Neural', 'SB')
         BASE_ACTIVATION='none',  # 'none' or 'exp' (exp(3x))
         RESIDUAL_ACTIVATION='none',  # 'none', 'tanh', or 'softplus' (beta=10)
         COLOR_ACTIVATION='relu',  # 'none', 'relu', 'softplus' (beta=10), 'sigmoid' (sigmoid(4x)), 'hardsigmoid' (clamp(x + 0.5, 0, 1)), or 'satexp' (1 - exp(-x))
@@ -552,6 +552,9 @@ class Gaussians(torch.nn.Module):
             N_NEURONS=16,
             N_HIDDEN_LAYERS=2,
             HIDDEN_ACTIVATION='ReLU',
+        ),
+        SB=Framework.ConfigParameterList(
+            N_LOBES=2,
         ),
     ),
     PPISP=Framework.ConfigParameterList(

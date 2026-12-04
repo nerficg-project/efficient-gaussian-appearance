@@ -9,7 +9,7 @@ GLOBAL:
     DATASET_TYPE: MipNeRF360
 MODEL:
     APPEARANCE:
-        TYPE: NASG  # class name of an appearance model from Methods/FasterGSVDA/Appearance ('SH', 'SV', 'NASG', 'NASGabor', 'Neural')
+        TYPE: NASG  # class name of an appearance model from Methods/FasterGSVDA/Appearance ('SH', 'SV', 'NASG', 'NASGabor', 'Neural', 'SB')
         BASE_ACTIVATION: none  # 'none' or 'exp' (exp(3x))
         RESIDUAL_ACTIVATION: tanh  # 'none', 'tanh', or 'softplus' (beta=10)
         COLOR_ACTIVATION: relu  # 'none', 'relu', 'softplus' (beta=10), 'sigmoid' (sigmoid(4x)), 'hardsigmoid' (clamp(x + 0.5, 0, 1)), or 'satexp' (1 - exp(-x))
@@ -30,6 +30,8 @@ MODEL:
             N_NEURONS: 16
             N_HIDDEN_LAYERS: 2
             HIDDEN_ACTIVATION: ReLU
+        SB:
+            N_LOBES: 2
     PPISP:
         USE: true
         CONTROLLER_TRAINING_STEPS: 5_000
