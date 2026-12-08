@@ -120,12 +120,13 @@ nvcc_flags = [
     '-U__CUDA_NO_HALF_OPERATORS__',
     '-U__CUDA_NO_HALF_CONVERSIONS__',
     '-U__CUDA_NO_HALF2_OPERATORS__',
-    '-Xcompiler=-Wno-float-conversion',
-    '-Xcompiler=-fno-strict-aliasing',
+    '-DTCNN_MIN_GPU_ARCH=75',  # tcnn's fallback value, but its #warning breaks MSVC
     '-DTCNN_PARAMS_UNALIGNED',
     '-DTCNN_RTC',
     '-DTCNN_HALF_PRECISION=1',
 ]
+if os.name == 'posix':
+    nvcc_flags += ['-Xcompiler=-Wno-float-conversion', '-Xcompiler=-fno-strict-aliasing']
 if int(torch.__version__.split('.')[0]) < 2:  # torch 1.x defaults to C++14
     cxx_flags.append('/std:c++17' if os.name == 'nt' else '-std=c++17')
     nvcc_flags.append('-std=c++17')
