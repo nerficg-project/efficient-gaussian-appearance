@@ -237,15 +237,16 @@ namespace faster_gs {
 
             const uint32_t remaining_tile_count = tile_count_coop - config::n_sequential_threshold;
             const uint32_t n_iterations = (remaining_tile_count + warp_size - 1) / warp_size;
+            uint32_t n_contributes = 0;
             for (uint32_t i = 0; i < n_iterations; i++) {
                 const uint32_t instance_idx = i * warp_size + lane_idx + config::n_sequential_threshold;
                 const uint32_t tile_x = min_tile_bounds_coop.x + (instance_idx % tile_bounds_width_coop);
                 const uint32_t tile_y = min_tile_bounds_coop.y + (instance_idx / tile_bounds_width_coop);
                 const bool contributes = instance_idx < tile_count_coop && will_primitive_contribute(mean2d_shifted_coop, conic_coop, tile_x, tile_y, power_threshold_coop);
                 const uint32_t contributes_ballot = __ballot_sync(full_mask, contributes);
-                const uint32_t n_contributes = __popc(contributes_ballot);
-                n_touched_tiles += (current_lane == lane_idx) * n_contributes;
+                n_contributes += __popc(contributes_ballot);
             }
+            if (current_lane == lane_idx) n_touched_tiles += n_contributes;
         }
 
         return n_touched_tiles;
